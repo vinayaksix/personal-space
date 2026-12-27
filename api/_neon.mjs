@@ -11,6 +11,18 @@ const REDIS_TTL_SECONDS = 300;
 
 let schemaEnsured = false;
 
+function cleanPostgresUrl(raw) {
+  if (typeof raw !== 'string') return '';
+  let val = raw.trim();
+  if (!val) return '';
+  val = val.replace(/^psql\s+/i, '').trim();
+  val = val.replace(/^['"]|['"]$/g, '').trim();
+  if (/^(postgres|postgresql):\/\//i.test(val)) {
+    return val;
+  }
+  return '';
+}
+
 export function resolveNeonUrl(envMap = process.env) {
   const candidates = [
     envMap.DATABASE_URL,
@@ -19,15 +31,18 @@ export function resolveNeonUrl(envMap = process.env) {
     envMap.POSTGRES_PRISMA_URL,
     envMap.NEON_DATABASE_URL,
     envMap.DATABASE_URL_UNPOOLED,
+    envMap.NEON_DB,
+    envMap.VITE_NEONDB,
+    envMap.STORAGE_POSTGRES_URL,
+    envMap.STORAGE_DATABASE_URL,
   ];
   for (const val of candidates) {
-    if (typeof val === 'string' && val.trim().length > 0) {
-      return val
-        .trim()
-        .replace(/^psql\s+/i, '')
-        .replace(/^['"]|['"]$/g, '')
-        .trim();
-    }
+    const cleaned = cleanPostgresUrl(val);
+    if (cleaned) return cleaned;
+  }
+  for (const val of Object.values(envMap)) {
+    const cleaned = cleanPostgresUrl(val);
+    if (cleaned) return cleaned;
   }
   return '';
 }
