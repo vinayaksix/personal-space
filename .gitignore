@@ -1,0 +1,14 @@
+# Dependencies & Build Output
+node_modules/
+dist/
+.vercel/
+
+# Secrets & Environment Variables
+.env
+.env.*
+!.env.example
+
+# Editor / OS / TypeScript Cache
+.DS_Store
+*.tsbuildinfo
+*.log
