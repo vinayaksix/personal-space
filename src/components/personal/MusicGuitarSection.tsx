@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { ListMusic, PauseCircle, Plus, Volume2, X } from 'lucide-react';
 import { useAudio } from '../../context/AudioContext';
 import { useTheme } from '../../context/ThemeContext';
@@ -7,6 +7,8 @@ import {
   sanitizeImageSrc,
   type WorkspaceSong,
 } from '../../utils/storage';
+import { useDebouncedValue } from '../../utils/useDebouncedValue';
+import { ListControlsBar } from './ListControlsBar';
 import { MediaPlayCard } from './MediaPlayCard';
 
 interface MusicGuitarSectionProps {
@@ -65,11 +67,37 @@ export function MusicGuitarSection({
   } = useAudio();
 
   const [showAddForm, setShowAddForm] = useState(false);
+  const [searchInput, setSearchInput] = useState('');
+  const debouncedSearch = useDebouncedValue(searchInput, 200);
+  const [page, setPage] = useState(1);
+  const PAGE_SIZE = 4;
   const [titleInput, setTitleInput] = useState('');
   const [artistInput, setArtistInput] = useState('');
   const [urlInput, setUrlInput] = useState('');
   const [coverInput, setCoverInput] = useState('');
   const [noteInput, setNoteInput] = useState('');
+
+  const filteredSongs = useMemo(() => {
+    const q = debouncedSearch.trim().toLowerCase();
+    if (!q) return songs;
+    return songs.filter(
+      (s) =>
+        s.title.toLowerCase().includes(q) ||
+        s.artist.toLowerCase().includes(q) ||
+        (s.vibeNote ?? '').toLowerCase().includes(q)
+    );
+  }, [debouncedSearch, songs]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredSongs.length / PAGE_SIZE));
+  const safePage = Math.min(page, totalPages);
+  const pagedSongs = useMemo(
+    () => filteredSongs.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE),
+    [filteredSongs, safePage]
+  );
+
+  useEffect(() => {
+    setPage(1);
+  }, [debouncedSearch]);
 
   const handleSubmitSong = (e: React.FormEvent) => {
     e.preventDefault();
@@ -107,7 +135,12 @@ export function MusicGuitarSection({
           <h2 className="font-display mt-0.5 text-xl font-semibold sm:text-2xl">
             Soundtracks &amp; Play Cards
           </h2>
-        </div>
+          {pagedSongs.length === 0 && (
+          <p className="themed-subcard rounded-2xl border px-3 py-4 text-center text-xs opacity-75">
+            No matching tracks found.
+          </p>
+        )}
+      </div>
 
         <button
           type="button"
@@ -118,6 +151,11 @@ export function MusicGuitarSection({
           {showAddForm ? <X className="h-3.5 w-3.5" /> : <Plus className="h-3.5 w-3.5" />}
           <span>{showAddForm ? 'Close' : 'Add Track'}</span>
         </button>
+        {pagedSongs.length === 0 && (
+          <p className="themed-subcard rounded-2xl border px-3 py-4 text-center text-xs opacity-75">
+            No matching tracks found.
+          </p>
+        )}
       </div>
 
       {/* Compact Controls Row: Quick Presets + Audio Role Switch */}
@@ -140,7 +178,12 @@ export function MusicGuitarSection({
               + {preset.shortLabel}
             </button>
           ))}
-        </div>
+          {pagedSongs.length === 0 && (
+          <p className="themed-subcard rounded-2xl border px-3 py-4 text-center text-xs opacity-75">
+            No matching tracks found.
+          </p>
+        )}
+      </div>
 
         <div className="glass-pill flex items-center gap-1 rounded-full p-0.5 text-[10px]">
           <button
@@ -184,7 +227,17 @@ export function MusicGuitarSection({
           >
             Party
           </button>
-        </div>
+          {pagedSongs.length === 0 && (
+          <p className="themed-subcard rounded-2xl border px-3 py-4 text-center text-xs opacity-75">
+            No matching tracks found.
+          </p>
+        )}
+      </div>
+        {pagedSongs.length === 0 && (
+          <p className="themed-subcard rounded-2xl border px-3 py-4 text-center text-xs opacity-75">
+            No matching tracks found.
+          </p>
+        )}
       </div>
 
       {/* Collapsible Add Track Form */}
@@ -208,7 +261,12 @@ export function MusicGuitarSection({
               placeholder="Artist..."
               className="themed-input w-24 rounded-xl border px-2.5 py-1.5 text-xs outline-none"
             />
-          </div>
+            {pagedSongs.length === 0 && (
+          <p className="themed-subcard rounded-2xl border px-3 py-4 text-center text-xs opacity-75">
+            No matching tracks found.
+          </p>
+        )}
+      </div>
 
           <input
             type="text"
@@ -242,17 +300,32 @@ export function MusicGuitarSection({
               <Plus className="h-3.5 w-3.5" />
               <span>Save</span>
             </button>
-          </div>
+            {pagedSongs.length === 0 && (
+          <p className="themed-subcard rounded-2xl border px-3 py-4 text-center text-xs opacity-75">
+            No matching tracks found.
+          </p>
+        )}
+      </div>
         </form>
       )}
+
+      <ListControlsBar
+        query={searchInput}
+        onChangeQuery={setSearchInput}
+        placeholder="Search tracks or artists..."
+        page={safePage}
+        totalPages={totalPages}
+        totalMatches={filteredSongs.length}
+        onPageChange={setPage}
+      />
 
       {/* Scrollable Play Cards List */}
       <div
         className={`thin-scroll flex flex-col gap-2.5 overflow-y-auto pr-1 ${
-          showAddForm ? 'max-h-[27vh]' : 'max-h-[48vh]'
+          showAddForm ? 'max-h-[25dvh]' : 'max-h-[44dvh]'
         }`}
       >
-        {songs.map((song) => (
+        {pagedSongs.map((song) => (
           <MediaPlayCard
             key={song.id}
             kind="music"
@@ -271,6 +344,11 @@ export function MusicGuitarSection({
             onDelete={onDeleteSong ? () => onDeleteSong(song.id) : undefined}
           />
         ))}
+        {pagedSongs.length === 0 && (
+          <p className="themed-subcard rounded-2xl border px-3 py-4 text-center text-xs opacity-75">
+            No matching tracks found.
+          </p>
+        )}
       </div>
     </section>
   );

@@ -1,11 +1,13 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { BookmarkPlus, Heart, Plus, Sparkles, Star, X } from 'lucide-react';
 import {
   sanitizeExternalUrl,
   sanitizeImageSrc,
   type WorkspaceThaiGlItem,
 } from '../../utils/storage';
+import { useDebouncedValue } from '../../utils/useDebouncedValue';
 import { useTheme } from '../../context/ThemeContext';
+import { ListControlsBar } from './ListControlsBar';
 import { MediaPlayCard } from './MediaPlayCard';
 
 interface ThaiGlCornerProps {
@@ -52,6 +54,10 @@ export function ThaiGlCorner({
 }: ThaiGlCornerProps) {
   const { isDark } = useTheme();
   const [filter, setFilter] = useState<'All' | 'Favorites' | WorkspaceThaiGlItem['category']>('All');
+  const [searchInput, setSearchInput] = useState('');
+  const debouncedSearch = useDebouncedValue(searchInput, 200);
+  const [page, setPage] = useState(1);
+  const PAGE_SIZE = 4;
   const [showAddForm, setShowAddForm] = useState(false);
   const [flippedJokeIds, setFlippedJokeIds] = useState<string[]>([]);
   const [title, setTitle] = useState('');
@@ -61,10 +67,32 @@ export function ThaiGlCorner({
   const [coverUrl, setCoverUrl] = useState('');
 
   const visibleItems = useMemo(() => {
-    if (filter === 'All') return items;
-    if (filter === 'Favorites') return items.filter((item) => item.isFavorite);
-    return items.filter((item) => item.category === filter);
-  }, [filter, items]);
+    const base =
+      filter === 'All'
+        ? items
+        : filter === 'Favorites'
+          ? items.filter((item) => item.isFavorite)
+          : items.filter((item) => item.category === filter);
+    const q = debouncedSearch.trim().toLowerCase();
+    if (!q) return base;
+    return base.filter(
+      (item) =>
+        item.title.toLowerCase().includes(q) ||
+        item.category.toLowerCase().includes(q) ||
+        item.watchNote.toLowerCase().includes(q)
+    );
+  }, [debouncedSearch, filter, items]);
+
+  const totalPages = Math.max(1, Math.ceil(visibleItems.length / PAGE_SIZE));
+  const safePage = Math.min(page, totalPages);
+  const pagedItems = useMemo(
+    () => visibleItems.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE),
+    [safePage, visibleItems]
+  );
+
+  useEffect(() => {
+    setPage(1);
+  }, [filter, debouncedSearch]);
 
   const handleCreate = (e: React.FormEvent) => {
     e.preventDefault();
@@ -103,7 +131,12 @@ export function ThaiGlCorner({
           <h2 className="font-display mt-0.5 text-xl font-semibold sm:text-2xl">
             Dramas &amp; GL Queue
           </h2>
-        </div>
+          {pagedItems.length === 0 && (
+          <p className="themed-subcard rounded-2xl border px-3 py-4 text-center text-xs opacity-75">
+            No matching shows found.
+          </p>
+        )}
+      </div>
 
         <button
           type="button"
@@ -114,6 +147,11 @@ export function ThaiGlCorner({
           {showAddForm ? <X className="h-3.5 w-3.5" /> : <Plus className="h-3.5 w-3.5" />}
           <span>{showAddForm ? 'Close' : 'Add Show'}</span>
         </button>
+        {pagedItems.length === 0 && (
+          <p className="themed-subcard rounded-2xl border px-3 py-4 text-center text-xs opacity-75">
+            No matching shows found.
+          </p>
+        )}
       </div>
 
       <div className="flex flex-wrap gap-1">
@@ -139,6 +177,11 @@ export function ThaiGlCorner({
             </button>
           );
         })}
+        {pagedItems.length === 0 && (
+          <p className="themed-subcard rounded-2xl border px-3 py-4 text-center text-xs opacity-75">
+            No matching shows found.
+          </p>
+        )}
       </div>
 
       {/* Collapsible Add Show + Watch Link + Poster Pic */}
@@ -167,7 +210,12 @@ export function ThaiGlCorner({
                 </option>
               ))}
             </select>
-          </div>
+            {pagedItems.length === 0 && (
+          <p className="themed-subcard rounded-2xl border px-3 py-4 text-center text-xs opacity-75">
+            No matching shows found.
+          </p>
+        )}
+      </div>
 
           <input
             type="text"
@@ -201,17 +249,32 @@ export function ThaiGlCorner({
               <BookmarkPlus className="h-3.5 w-3.5" />
               <span>Save</span>
             </button>
-          </div>
+            {pagedItems.length === 0 && (
+          <p className="themed-subcard rounded-2xl border px-3 py-4 text-center text-xs opacity-75">
+            No matching shows found.
+          </p>
+        )}
+      </div>
         </form>
       )}
+
+      <ListControlsBar
+        query={searchInput}
+        onChangeQuery={setSearchInput}
+        placeholder="Search shows or GL notes..."
+        page={safePage}
+        totalPages={totalPages}
+        totalMatches={visibleItems.length}
+        onPageChange={setPage}
+      />
 
       {/* Scrollable Play Cards List */}
       <div
         className={`thin-scroll flex flex-col gap-2.5 overflow-y-auto pr-1 ${
-          showAddForm ? 'max-h-[25vh]' : 'max-h-[45vh]'
+          showAddForm ? 'max-h-[25dvh]' : 'max-h-[42dvh]'
         }`}
       >
-        {visibleItems.map((item) => (
+        {pagedItems.map((item) => (
           <MediaPlayCard
             key={item.id}
             kind="show"
@@ -262,10 +325,20 @@ export function ThaiGlCorner({
                     />
                   </button>
                 ))}
-              </div>
+                {pagedItems.length === 0 && (
+          <p className="themed-subcard rounded-2xl border px-3 py-4 text-center text-xs opacity-75">
+            No matching shows found.
+          </p>
+        )}
+      </div>
             }
           />
         ))}
+        {pagedItems.length === 0 && (
+          <p className="themed-subcard rounded-2xl border px-3 py-4 text-center text-xs opacity-75">
+            No matching shows found.
+          </p>
+        )}
       </div>
 
       {/* Compact 2-pill Thai Phrase Footer Strip */}
@@ -293,7 +366,12 @@ export function ThaiGlCorner({
                 <span className="text-[9px] font-semibold uppercase" style={{ color: 'var(--accent-gold-text)' }}>
                   {joke.phonetic}
                 </span>
-              </div>
+                {pagedItems.length === 0 && (
+          <p className="themed-subcard rounded-2xl border px-3 py-4 text-center text-xs opacity-75">
+            No matching shows found.
+          </p>
+        )}
+      </div>
               {flipped && (
                 <p className="mt-1 text-[10px] leading-snug" style={{ color: 'var(--text-secondary)' }}>
                   {joke.punchline}
@@ -302,6 +380,11 @@ export function ThaiGlCorner({
             </button>
           );
         })}
+        {pagedItems.length === 0 && (
+          <p className="themed-subcard rounded-2xl border px-3 py-4 text-center text-xs opacity-75">
+            No matching shows found.
+          </p>
+        )}
       </div>
     </section>
   );

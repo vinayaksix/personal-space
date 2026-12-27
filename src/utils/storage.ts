@@ -113,6 +113,7 @@ export function parseWorkspaceImport(rawJson: string): WorkspaceBackup {
 export interface CloudWorkspaceResponse {
   configured: boolean;
   seeded?: boolean;
+  cache?: 'redis' | 'neon';
   workspace?: WorkspaceBackup | null;
 }
 
@@ -146,11 +147,13 @@ export async function fetchCloudWorkspace(): Promise<CloudWorkspaceResponse | nu
     const data = (await res.json()) as {
       configured?: boolean;
       seeded?: boolean;
+      cache?: 'redis' | 'neon';
       workspace?: Partial<WorkspaceBackup> | null;
     };
     return {
       configured: Boolean(data.configured),
       seeded: Boolean(data.seeded),
+      cache: data.cache,
       workspace: data.workspace ? normalizeWorkspace(data.workspace) : null,
     };
   } catch {

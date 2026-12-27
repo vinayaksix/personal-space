@@ -183,7 +183,8 @@ function resizeUploadedCover(file: File): Promise<string> {
           return;
         }
         ctx.drawImage(img, 0, 0, w, h);
-        resolve(canvas.toDataURL('image/jpeg', 0.82));
+        const webpData = canvas.toDataURL('image/webp', 0.82);
+        resolve(webpData.startsWith('data:image/webp') ? webpData : canvas.toDataURL('image/jpeg', 0.82));
       };
       img.src = typeof reader.result === 'string' ? reader.result : '';
     };
@@ -272,6 +273,10 @@ export function MediaPlayCard({
         <img
           src={safeCover}
           alt={title}
+          width={360}
+          height={192}
+          loading="lazy"
+          decoding="async"
           onError={() => setCoverFailed(true)}
           className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
         />
@@ -431,7 +436,15 @@ export function MediaPlayCard({
                       selected ? 'scale-105 border-[#e8c488] ring-2 ring-[#8d3552]' : 'border-white/20 opacity-80 hover:opacity-100'
                     }`}
                   >
-                    <img src={photo.src} alt={photo.title} className="h-full w-full object-cover" />
+                    <img
+                      src={photo.src}
+                      alt={photo.title}
+                      width={64}
+                      height={64}
+                      loading="lazy"
+                      decoding="async"
+                      className="h-full w-full object-cover"
+                    />
                   </button>
                 );
               })}

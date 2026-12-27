@@ -14,7 +14,9 @@ import {
 } from 'lucide-react';
 import { ASSETS, getDancePoses, getPhotoById } from '../../config/assets';
 import { useTheme } from '../../context/ThemeContext';
+import { useDebouncedValue } from '../../utils/useDebouncedValue';
 import { useNamastePoseUrl } from '../../utils/namastePose';
+import { runViewTransition } from '../../utils/viewTransition';
 import type {
   CalendarMarkType,
   WorkspaceBackup,
@@ -26,6 +28,7 @@ import type {
   WorkspaceThaiGlItem,
 } from '../../utils/storage';
 import { CareerLearningPanel } from './CareerLearningPanel';
+import { ListControlsBar } from './ListControlsBar';
 import { MusicGuitarSection } from './MusicGuitarSection';
 import { ThaiBillieCalendar } from './ThaiBillieCalendar';
 import { ThaiGlCorner } from './ThaiGlCorner';
@@ -267,6 +270,12 @@ export function HomePageChoreography({
   const [activeActIndex, setActiveActIndex] = useState(0);
   const [activeStepIdx, setActiveStepIdx] = useState(0);
   const [mobileTool, setMobileTool] = useState<MobileToolId>('shows');
+  const [goalSearchInput, setGoalSearchInput] = useState('');
+  const debouncedGoalSearch = useDebouncedValue(goalSearchInput, 200);
+  const [goalPage, setGoalPage] = useState(1);
+  const [noteSearchInput, setNoteSearchInput] = useState('');
+  const debouncedNoteSearch = useDebouncedValue(noteSearchInput, 200);
+  const [notePage, setNotePage] = useState(1);
 
   // Master 60-120fps Compositor Loop: Smooth Scroll Damping + Direct GPU DOM Updates (Zero Per-Frame React Re-renders)
   useEffect(() => {
@@ -515,6 +524,42 @@ export function HomePageChoreography({
   const goalPct =
     workspace.goals.length > 0 ? Math.round((completedGoalsCount / workspace.goals.length) * 100) : 0;
 
+  const GOALS_PAGE_SIZE = 5;
+  const filteredGoals = useMemo(() => {
+    const q = debouncedGoalSearch.trim().toLowerCase();
+    if (!q) return workspace.goals;
+    return workspace.goals.filter((g) => g.title.toLowerCase().includes(q));
+  }, [debouncedGoalSearch, workspace.goals]);
+  const totalGoalPages = Math.max(1, Math.ceil(filteredGoals.length / GOALS_PAGE_SIZE));
+  const safeGoalPage = Math.min(goalPage, totalGoalPages);
+  const pagedGoals = useMemo(
+    () => filteredGoals.slice((safeGoalPage - 1) * GOALS_PAGE_SIZE, safeGoalPage * GOALS_PAGE_SIZE),
+    [filteredGoals, safeGoalPage]
+  );
+
+  const NOTES_PAGE_SIZE = 4;
+  const filteredNotes = useMemo(() => {
+    const q = debouncedNoteSearch.trim().toLowerCase();
+    if (!q) return workspace.notes;
+    return workspace.notes.filter(
+      (n) => n.text.toLowerCase().includes(q) || n.mood.toLowerCase().includes(q)
+    );
+  }, [debouncedNoteSearch, workspace.notes]);
+  const totalNotePages = Math.max(1, Math.ceil(filteredNotes.length / NOTES_PAGE_SIZE));
+  const safeNotePage = Math.min(notePage, totalNotePages);
+  const pagedNotes = useMemo(
+    () => filteredNotes.slice((safeNotePage - 1) * NOTES_PAGE_SIZE, safeNotePage * NOTES_PAGE_SIZE),
+    [filteredNotes, safeNotePage]
+  );
+
+  useEffect(() => {
+    setGoalPage(1);
+  }, [debouncedGoalSearch]);
+
+  useEffect(() => {
+    setNotePage(1);
+  }, [debouncedNoteSearch]);
+
   // Shared Reusable Tasks Card
   const renderTasksCard = () => (
     <section
@@ -571,8 +616,18 @@ export function HomePageChoreography({
         </button>
       </form>
 
-      <ul className="thin-scroll flex max-h-[42vh] flex-col gap-2 overflow-y-auto pr-1 text-xs">
-        {workspace.goals.map((goal) => (
+      <ListControlsBar
+        query={goalSearchInput}
+        onChangeQuery={setGoalSearchInput}
+        placeholder="Filter tasks..."
+        page={safeGoalPage}
+        totalPages={totalGoalPages}
+        totalMatches={filteredGoals.length}
+        onPageChange={setGoalPage}
+      />
+
+      <ul className="thin-scroll flex max-h-[38dvh] flex-col gap-2 overflow-y-auto pr-1 text-xs">
+        {pagedGoals.map((goal) => (
           <li
             key={goal.id}
             className="themed-subcard flex items-center justify-between gap-2 rounded-2xl border px-3 py-2.5"
@@ -603,6 +658,11 @@ export function HomePageChoreography({
             </button>
           </li>
         ))}
+        {pagedGoals.length === 0 && (
+          <li className="themed-subcard rounded-2xl border px-3 py-3 text-center opacity-75">
+            No matching tasks found.
+          </li>
+        )}
       </ul>
     </section>
   );
@@ -695,8 +755,18 @@ export function HomePageChoreography({
         </p>
       )}
 
-      <ul className="thin-scroll flex max-h-[26vh] flex-col gap-2 overflow-y-auto pr-1 text-xs">
-        {workspace.notes.map((note) => {
+      <ListControlsBar
+        query={noteSearchInput}
+        onChangeQuery={setNoteSearchInput}
+        placeholder="Search notes..."
+        page={safeNotePage}
+        totalPages={totalNotePages}
+        totalMatches={filteredNotes.length}
+        onPageChange={setNotePage}
+      />
+
+      <ul className="thin-scroll flex max-h-[24dvh] flex-col gap-2 overflow-y-auto pr-1 text-xs">
+        {pagedNotes.map((note) => {
           const dotColor =
             note.mood === 'blue' ? '#6b85a8' : note.mood === 'purple' ? '#856c96' : '#c46d85';
           return (
@@ -718,6 +788,11 @@ export function HomePageChoreography({
             </li>
           );
         })}
+        {pagedNotes.length === 0 && (
+          <li className="themed-subcard rounded-2xl border px-3 py-3 text-center opacity-75">
+            No matching notes found.
+          </li>
+        )}
       </ul>
 
       <div className="flex flex-wrap items-center gap-2 pt-1">
@@ -754,7 +829,12 @@ export function HomePageChoreography({
   // Dedicated Top-Navbar Full-Page Views (Shows, Music, Tasks & Cal, Career, Notes)
   if (activeSection !== 'home') {
     return (
-      <div ref={worldRef} className="panel-animate-enter relative z-20 mx-auto max-w-4xl px-4 pt-6 pb-28 sm:px-6">
+      <div
+        id="workspace-section-heading"
+        tabIndex={-1}
+        ref={worldRef}
+        className="panel-animate-enter relative z-20 mx-auto max-w-4xl px-4 pt-6 pb-28 outline-none sm:px-6"
+      >
         {onSelectSection && (
           <div className="mb-4 flex items-center justify-between gap-3">
             <button
@@ -835,13 +915,15 @@ export function HomePageChoreography({
                 ref={(el) => {
                   orbitCardRefs.current[idx] = el;
                 }}
-                className="themed-subcard absolute h-36 w-28 overflow-hidden rounded-2xl border p-1.5 shadow-2xl xl:h-40 xl:w-32"
+                className="themed-subcard absolute h-[clamp(108px,16dvh,160px)] w-[clamp(86px,10dvw,128px)] overflow-hidden rounded-2xl border p-1.5 shadow-2xl"
                 style={{ willChange: 'transform, opacity' }}
               >
                 <img
                   src={photo.src}
                   alt={photo.title}
-                  loading={idx < 8 ? 'eager' : 'lazy'}
+                  width={128}
+                  height={160}
+                  loading={idx < 6 ? 'eager' : 'lazy'}
                   decoding="async"
                   className="h-[84%] w-full rounded-xl object-cover"
                 />
@@ -862,7 +944,7 @@ export function HomePageChoreography({
           >
             <div
               ref={dancerStageRef}
-              className="relative flex h-[64vh] w-[min(52vw,660px)] min-h-[360px] min-w-[340px] flex-col items-center justify-center"
+              className="relative flex h-[min(62dvh,620px)] w-[clamp(280px,42dvw,620px)] min-h-[300px] flex-col items-center justify-center"
               style={{ perspective: '950px', willChange: 'transform' }}
             >
               {/* Soft Ambient Cosmic Aura Glow (No hard ring) */}
@@ -893,6 +975,11 @@ export function HomePageChoreography({
                     ref={namasteImgRef}
                     src={namasteUrl}
                     alt="Sudiksha Namaste opening Kathak pose"
+                    width={560}
+                    height={640}
+                    fetchPriority="high"
+                    loading="eager"
+                    decoding="async"
                     className="absolute inset-0 h-full w-full object-contain object-center"
                     style={{ opacity: 1, willChange: 'opacity' }}
                   />
@@ -917,6 +1004,8 @@ export function HomePageChoreography({
                       }}
                       src={pose.src}
                       alt={pose.title}
+                      width={560}
+                      height={640}
                       decoding="async"
                       loading={idx < 3 ? 'eager' : 'lazy'}
                       className="absolute inset-0 h-full w-full object-contain object-center"
@@ -975,6 +1064,10 @@ export function HomePageChoreography({
                         <img
                           src={pose.src}
                           alt={pose.title}
+                          width={36}
+                          height={36}
+                          loading="lazy"
+                          decoding="async"
                           className="h-full w-full object-cover object-top"
                         />
                       </button>
@@ -989,7 +1082,7 @@ export function HomePageChoreography({
           {/* ACT 2: Shows (Left) & Music (Right) */}
           <div
             ref={entLeftRef}
-            className="absolute top-[50%] left-4 z-[24] w-[clamp(268px,23vw,345px)]"
+            className="thin-scroll absolute top-[50%] left-4 z-[24] max-h-[calc(100dvh-7.5rem)] w-[clamp(256px,23dvw,345px)] overflow-y-auto rounded-[1.75rem]"
             style={{ visibility: 'hidden', opacity: 0, pointerEvents: 'none', willChange: 'transform, opacity' }}
           >
             <ThaiGlCorner
@@ -1004,7 +1097,7 @@ export function HomePageChoreography({
 
           <div
             ref={entRightRef}
-            className="absolute top-[50%] right-4 z-[24] w-[clamp(268px,23vw,345px)]"
+            className="thin-scroll absolute top-[50%] right-4 z-[24] max-h-[calc(100dvh-7.5rem)] w-[clamp(256px,23dvw,345px)] overflow-y-auto rounded-[1.75rem]"
             style={{ visibility: 'hidden', opacity: 0, pointerEvents: 'none', willChange: 'transform, opacity' }}
           >
             <MusicGuitarSection
@@ -1018,7 +1111,7 @@ export function HomePageChoreography({
           {/* ACT 3: Tasks (Left) & Calendar (Right) */}
           <div
             ref={taskLeftRef}
-            className="absolute top-[50%] left-4 z-[24] w-[clamp(268px,23vw,345px)]"
+            className="thin-scroll absolute top-[50%] left-4 z-[24] max-h-[calc(100dvh-7.5rem)] w-[clamp(256px,23dvw,345px)] overflow-y-auto rounded-[1.75rem]"
             style={{ visibility: 'hidden', opacity: 0, pointerEvents: 'none', willChange: 'transform, opacity' }}
           >
             {renderTasksCard()}
@@ -1026,7 +1119,7 @@ export function HomePageChoreography({
 
           <div
             ref={calRightRef}
-            className="absolute top-[50%] right-4 z-[24] w-[clamp(268px,23vw,345px)]"
+            className="thin-scroll absolute top-[50%] right-4 z-[24] max-h-[calc(100dvh-7.5rem)] w-[clamp(256px,23dvw,345px)] overflow-y-auto rounded-[1.75rem]"
             style={{ visibility: 'hidden', opacity: 0, pointerEvents: 'none', willChange: 'transform, opacity' }}
           >
             {renderCalendarCard()}
@@ -1035,7 +1128,7 @@ export function HomePageChoreography({
           {/* ACT 4: Career, Resume & Learning (Left) & Notes + Backup (Right) */}
           <div
             ref={careerLeftRef}
-            className="absolute top-[50%] left-4 z-[24] w-[clamp(268px,23vw,345px)]"
+            className="thin-scroll absolute top-[50%] left-4 z-[24] max-h-[calc(100dvh-7.5rem)] w-[clamp(256px,23dvw,345px)] overflow-y-auto rounded-[1.75rem]"
             style={{ visibility: 'hidden', opacity: 0, pointerEvents: 'none', willChange: 'transform, opacity' }}
           >
             <CareerLearningPanel
@@ -1053,7 +1146,7 @@ export function HomePageChoreography({
 
           <div
             ref={notesRightRef}
-            className="absolute top-[50%] right-4 z-[24] w-[clamp(268px,23vw,345px)]"
+            className="thin-scroll absolute top-[50%] right-4 z-[24] max-h-[calc(100dvh-7.5rem)] w-[clamp(256px,23dvw,345px)] overflow-y-auto rounded-[1.75rem]"
             style={{ visibility: 'hidden', opacity: 0, pointerEvents: 'none', willChange: 'transform, opacity' }}
           >
             {renderNotesBackupCard()}
@@ -1096,7 +1189,7 @@ export function HomePageChoreography({
         {/* Centered Frameless Kathak Spotlight */}
         <div className="flex flex-col items-center gap-2 py-1 text-center">
           <div
-            className="relative h-64 w-72 overflow-hidden sm:h-72 sm:w-80"
+            className="relative aspect-[4/5] w-[min(72dvw,300px)] overflow-hidden"
             style={{
               WebkitMaskImage:
                 'radial-gradient(ellipse 46% 49% at 50% 48%, rgba(0,0,0,1) 46%, rgba(0,0,0,0) 96%)',
@@ -1109,6 +1202,10 @@ export function HomePageChoreography({
                 key={pose.id}
                 src={pose.src}
                 alt={pose.title}
+                width={320}
+                height={400}
+                decoding="async"
+                loading={idx === 0 ? 'eager' : 'lazy'}
                 className="absolute inset-0 h-full w-full object-contain object-center transition-opacity duration-700 ease-in-out"
                 style={{
                   opacity: idx === activeStepIdx ? 1 : 0,
@@ -1130,7 +1227,7 @@ export function HomePageChoreography({
                 key={tool.id}
                 type="button"
                 data-cursor="interactive"
-                onClick={() => setMobileTool(tool.id)}
+                onClick={() => runViewTransition(() => setMobileTool(tool.id), 'mobile-tool-stage')}
                 className={`rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors ${
                   active
                     ? isDark
@@ -1146,40 +1243,42 @@ export function HomePageChoreography({
           })}
         </div>
 
-        {mobileTool === 'shows' && (
-          <ThaiGlCorner
-            items={workspace.thaiGlItems}
-            onAddItem={onAddThaiGlItem}
-            onToggleFavorite={onToggleThaiGlFavorite}
-            onUpdateRating={onUpdateThaiGlRating}
-            onUpdateItem={onUpdateThaiGlItem}
-            onDeleteItem={onDeleteThaiGlItem}
-          />
-        )}
-        {mobileTool === 'music' && (
-          <MusicGuitarSection
-            songs={workspace.songs}
-            onAddSong={onAddSong}
-            onUpdateSong={onUpdateSong}
-            onDeleteSong={onDeleteSong}
-          />
-        )}
-        {mobileTool === 'tasks' && renderTasksCard()}
-        {mobileTool === 'calendar' && renderCalendarCard()}
-        {mobileTool === 'career' && (
-          <CareerLearningPanel
-            profile={workspace.profile}
-            learningItems={workspace.learningItems}
-            quickLinks={workspace.quickLinks}
-            onUpdateProfile={onUpdateProfile}
-            onAddLearningItem={onAddLearningItem}
-            onUpdateLearningProgress={onUpdateLearningProgress}
-            onDeleteLearningItem={onDeleteLearningItem}
-            onAddQuickLink={onAddQuickLink}
-            onDeleteQuickLink={onDeleteQuickLink}
-          />
-        )}
-        {mobileTool === 'notes' && renderNotesBackupCard()}
+        <div id="mobile-tool-stage" tabIndex={-1} className="outline-none">
+          {mobileTool === 'shows' && (
+            <ThaiGlCorner
+              items={workspace.thaiGlItems}
+              onAddItem={onAddThaiGlItem}
+              onToggleFavorite={onToggleThaiGlFavorite}
+              onUpdateRating={onUpdateThaiGlRating}
+              onUpdateItem={onUpdateThaiGlItem}
+              onDeleteItem={onDeleteThaiGlItem}
+            />
+          )}
+          {mobileTool === 'music' && (
+            <MusicGuitarSection
+              songs={workspace.songs}
+              onAddSong={onAddSong}
+              onUpdateSong={onUpdateSong}
+              onDeleteSong={onDeleteSong}
+            />
+          )}
+          {mobileTool === 'tasks' && renderTasksCard()}
+          {mobileTool === 'calendar' && renderCalendarCard()}
+          {mobileTool === 'career' && (
+            <CareerLearningPanel
+              profile={workspace.profile}
+              learningItems={workspace.learningItems}
+              quickLinks={workspace.quickLinks}
+              onUpdateProfile={onUpdateProfile}
+              onAddLearningItem={onAddLearningItem}
+              onUpdateLearningProgress={onUpdateLearningProgress}
+              onDeleteLearningItem={onDeleteLearningItem}
+              onAddQuickLink={onAddQuickLink}
+              onDeleteQuickLink={onDeleteQuickLink}
+            />
+          )}
+          {mobileTool === 'notes' && renderNotesBackupCard()}
+        </div>
       </div>
     </div>
   );

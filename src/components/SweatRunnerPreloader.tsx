@@ -501,6 +501,10 @@ export function SweatRunnerPreloader({ onComplete }: SweatRunnerPreloaderProps) 
                 <img
                   src={ASSETS.avatars.runningSweat.src}
                   alt={ASSETS.avatars.runningSweat.label}
+                  width={96}
+                  height={96}
+                  fetchPriority="high"
+                  decoding="async"
                   className="pastel-media-img h-full w-full scale-125 object-cover object-center"
                 />
               </div>
@@ -590,6 +594,9 @@ export function SweatRunnerPreloader({ onComplete }: SweatRunnerPreloaderProps) 
                   <img
                     src={ASSETS.avatars.dancingHeadphones.src}
                     alt="Sudiksha wearing headphones vibing calmly to music"
+                    width={112}
+                    height={112}
+                    decoding="async"
                     className="pastel-media-img h-full w-full scale-[1.32] object-cover object-[50%_24%]"
                   />
                 </div>

@@ -12,6 +12,10 @@ export function assetUrl(publicRelativePath: string): string {
   return encodeURI(`/${normalized}`);
 }
 
+function toWebpRelativePath(rawPath: string): string {
+  return rawPath.replace(/\.(png|jpe?g)$/i, '.webp');
+}
+
 export interface PhotoAsset {
   id: string;
   title: string;
@@ -81,7 +85,7 @@ const makePhoto = (
     title,
     fileName,
     rawPath,
-    src: assetUrl(rawPath),
+    src: assetUrl(toWebpRelativePath(rawPath)),
     category,
   };
 };
@@ -140,7 +144,7 @@ const makeDance = (
     title,
     fileName,
     rawPath,
-    src: assetUrl(rawPath),
+    src: assetUrl(toWebpRelativePath(rawPath)),
     order,
   };
 };
@@ -166,7 +170,7 @@ const makeAvatar = (
     label,
     fileName,
     rawPath,
-    src: assetUrl(rawPath),
+    src: assetUrl(toWebpRelativePath(rawPath)),
   };
 };
 
@@ -195,9 +199,9 @@ const makeCity = (
     displayName,
     fileName,
     rawPath,
-    src: assetUrl(rawPath),
+    src: assetUrl(toWebpRelativePath(rawPath)),
     skyFileName,
-    skySrc: assetUrl(skyRawPath),
+    skySrc: assetUrl(toWebpRelativePath(skyRawPath)),
   };
 };
 

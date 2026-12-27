@@ -545,3 +545,73 @@ body {
     animation: panelPopExit 220ms cubic-bezier(0.4, 0, 1, 1) both;
   }
 }
+
+/* Modern Web Guidance: In-Place Skeleton Loading + Shimmer + Reduced Motion View Transitions */
+@keyframes skeletonShimmer {
+  0% {
+    background-position: 180% 0;
+  }
+  100% {
+    background-position: -80% 0;
+  }
+}
+
+.skeleton {
+  --skeleton-tone: color-mix(in oklab, var(--bg-surface-strong) 84%, var(--text-primary) 16%);
+  --skeleton-highlight: color-mix(in oklab, var(--skeleton-tone) 76%, var(--text-primary) 24%);
+}
+
+.skeleton[aria-busy="true"] :is(h2, p, li, button, input, img) {
+  user-select: none;
+  border-color: transparent;
+}
+
+.skeleton[aria-busy="true"] :is(h2, p, li) {
+  color: transparent;
+  border-radius: 0.45rem;
+  background-color: var(--skeleton-tone);
+}
+
+.skeleton[aria-busy="true"] :is(button, input) {
+  color: transparent;
+  caret-color: transparent;
+  background-image: none;
+  background-color: var(--skeleton-tone);
+}
+
+.skeleton[aria-busy="true"] img {
+  background-color: var(--skeleton-tone);
+  object-position: -9999px 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .skeleton[aria-busy="true"] :is(h2, p, li, button, input, img) {
+    background-image: linear-gradient(
+      110deg,
+      transparent 20%,
+      var(--skeleton-highlight) 48%,
+      transparent 76%
+    );
+    background-size: 220% 100%;
+    background-attachment: fixed;
+    animation: skeletonShimmer 1.8s linear infinite;
+  }
+}
+
+@media (forced-colors: active) {
+  .skeleton[aria-busy="true"] {
+    --skeleton-tone: GrayText;
+    --skeleton-highlight: GrayText;
+  }
+  .skeleton[aria-busy="true"] :is(h2, p, li, button, input, img) {
+    forced-color-adjust: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+}

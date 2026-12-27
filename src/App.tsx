@@ -1,6 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
-import { CalendarHeart, RotateCcw } from 'lucide-react';
+import { CalendarHeart, Cloud, CloudOff, RefreshCw, RotateCcw } from 'lucide-react';
 import { ASSETS } from './config/assets';
+import { runViewTransition } from './utils/viewTransition';
 import { MeshBackdrop } from './components/MeshBackdrop';
 import { SparkleCursor } from './components/SparkleCursor';
 import { ThemeToggle } from './components/ThemeToggle';
@@ -83,6 +84,36 @@ function getBirthdayCountdown(now: Date): CountdownState {
   };
 }
 
+function WorkspaceSkeleton() {
+  return (
+    <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6">
+      <p className="sr-only" role="status">
+        Loading workspace
+      </p>
+      <div
+        className="skeleton grid gap-5 lg:grid-cols-[1fr_minmax(280px,420px)_1fr]"
+        aria-busy="true"
+        aria-hidden="true"
+      >
+        <article className="glass-card space-y-3 rounded-[1.75rem] p-5">
+          <h2 className="h-5 w-2/3">Loading Shows</h2>
+          <p className="h-24 w-full" />
+          <p className="h-12 w-full" />
+        </article>
+        <article className="glass-card flex flex-col items-center justify-center gap-3 rounded-[1.75rem] p-5">
+          <div className="aspect-[4/5] w-56 rounded-3xl" style={{ backgroundColor: 'var(--skeleton-tone)' }} />
+          <p className="h-5 w-40" />
+        </article>
+        <article className="glass-card space-y-3 rounded-[1.75rem] p-5">
+          <h2 className="h-5 w-2/3">Loading Music</h2>
+          <p className="h-24 w-full" />
+          <p className="h-12 w-full" />
+        </article>
+      </div>
+    </div>
+  );
+}
+
 export default function App() {
   const mainRef = useRef<HTMLDivElement>(null);
   const homeHeaderRef = useRef<HTMLElement>(null);
@@ -117,6 +148,10 @@ export default function App() {
   const [calendarDate, setCalendarDate] = useState('2026-12-08');
   const [calendarText, setCalendarText] = useState('');
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [cloudSyncStatus, setCloudSyncStatus] = useState<'checking' | 'synced' | 'saving' | 'local'>(
+    'checking'
+  );
+  const [cloudCacheSource, setCloudCacheSource] = useState<'redis' | 'neon' | null>(null);
 
   // Purely event-driven celebration trigger (never called from timers)
   const triggerCelebration = useCallback((payload: Omit<CelebrationEvent, 'id'>) => {
@@ -140,10 +175,12 @@ export default function App() {
     void fetchCloudWorkspace().then((res) => {
       if (!active || !res || !res.configured || !res.workspace) {
         cloudHydratedRef.current = true;
+        setCloudSyncStatus('local');
         return;
       }
 
       cloudConfiguredRef.current = true;
+      setCloudCacheSource(res.cache ?? 'neon');
       const cloudWs = res.workspace;
       const shouldAttachLocal = !hasCompletedInitialNeonSync() || Boolean(res.seeded);
 
@@ -151,11 +188,14 @@ export default function App() {
         const nextWs = shouldAttachLocal ? mergeWorkspaces(currentLocal, cloudWs) : cloudWs;
         saveWorkspace(nextWs);
         if (shouldAttachLocal) {
+          setCloudSyncStatus('saving');
           void saveCloudWorkspace(nextWs).then((ok) => {
             if (ok) markInitialNeonSyncDone();
+            if (active) setCloudSyncStatus(ok ? 'synced' : 'local');
           });
         } else {
           markInitialNeonSyncDone();
+          setCloudSyncStatus('synced');
         }
         return nextWs;
       });
@@ -177,13 +217,16 @@ export default function App() {
     }
 
     pendingCloudSaveRef.current = true;
+    setCloudSyncStatus('saving');
     if (cloudSyncTimerRef.current !== null) {
       window.clearTimeout(cloudSyncTimerRef.current);
     }
     cloudSyncTimerRef.current = window.setTimeout(() => {
       cloudSyncTimerRef.current = null;
       pendingCloudSaveRef.current = false;
-      void saveCloudWorkspace(workspace);
+      void saveCloudWorkspace(workspace).then((ok) => {
+        setCloudSyncStatus(ok ? 'synced' : 'local');
+      });
     }, 650);
 
     return () => {
@@ -221,6 +264,8 @@ export default function App() {
           skipNextCloudSaveRef.current = true;
           saveWorkspace(res.workspace);
           setWorkspace(res.workspace);
+          setCloudCacheSource(res.cache ?? 'neon');
+          setCloudSyncStatus('synced');
         });
       }
     };
@@ -741,6 +786,9 @@ export default function App() {
                   <img
                     src={ASSETS.avatars.cursor.src}
                     alt="Sudiksha crest"
+                    width={32}
+                    height={32}
+                    decoding="async"
                     className="pastel-media-img h-full w-full scale-150 object-cover object-center"
                   />
                 </div>
@@ -779,7 +827,10 @@ export default function App() {
                       type="button"
                       data-cursor="interactive"
                       onClick={() => {
-                        setHomeSection(item.id);
+                        runViewTransition(
+                          () => setHomeSection(item.id),
+                          item.id === 'home' ? undefined : 'workspace-section-heading'
+                        );
                         window.scrollTo({ top: 0, behavior: 'auto' });
                       }}
                       className={`rounded-full px-3 py-1 text-xs font-semibold transition-colors ${
@@ -818,6 +869,36 @@ export default function App() {
                   <span className="hidden xl:inline">Replay</span>
                 </button>
 
+                <div
+                  className="glass-pill hidden items-center gap-1.5 rounded-full px-2.5 py-1.5 text-[11px] font-semibold tabular-nums md:inline-flex"
+                  title={
+                    cloudSyncStatus === 'synced'
+                      ? `Synced via ${cloudCacheSource === 'redis' ? 'Redis + Neon' : 'Neon Postgres'}`
+                      : cloudSyncStatus === 'local'
+                        ? 'Local browser storage only (NEONDB env variable not active on this deployment)'
+                        : 'Checking cloud sync'
+                  }
+                >
+                  {cloudSyncStatus === 'saving' || cloudSyncStatus === 'checking' ? (
+                    <RefreshCw className="h-3 w-3 animate-spin" style={{ color: 'var(--accent-gold-text)' }} />
+                  ) : cloudSyncStatus === 'synced' ? (
+                    <Cloud className="h-3 w-3 text-emerald-400" />
+                  ) : (
+                    <CloudOff className="h-3 w-3 text-amber-400" />
+                  )}
+                  <span>
+                    {cloudSyncStatus === 'synced'
+                      ? cloudCacheSource === 'redis'
+                        ? 'Redis + Neon'
+                        : 'Neon Synced'
+                      : cloudSyncStatus === 'saving'
+                        ? 'Syncing…'
+                        : cloudSyncStatus === 'checking'
+                          ? 'Connecting…'
+                          : 'Local Only'}
+                  </span>
+                </div>
+
                 <div className="glass-pill hidden items-center gap-1.5 rounded-full px-2.5 py-1.5 text-xs font-semibold 2xl:inline-flex">
                   <CalendarHeart className="h-3.5 w-3.5" style={{ color: 'var(--accent-pink-text)' }} />
                   <span>
@@ -832,12 +913,15 @@ export default function App() {
             </div>
           </header>
 
-          <Suspense fallback={null}>
+          <Suspense fallback={<WorkspaceSkeleton />}>
             <HomePageChoreography
               workspace={workspace}
               activeSection={homeSection}
               onSelectSection={(sec) => {
-                setHomeSection(sec);
+                runViewTransition(
+                  () => setHomeSection(sec),
+                  sec === 'home' ? undefined : 'workspace-section-heading'
+                );
                 window.scrollTo({ top: 0, behavior: 'auto' });
               }}
               isExiting={exitingStage === 'adventure'}

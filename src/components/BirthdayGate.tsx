@@ -308,6 +308,10 @@ export function BirthdayGate({ onEnterAdventure }: BirthdayGateProps) {
               <img
                 src={photo.src}
                 alt={photo.title}
+                width={140}
+                height={140}
+                loading="lazy"
+                decoding="async"
                 onError={(e) => {
                   if (e.currentTarget.src !== ASSETS.photos[0].src) {
                     e.currentTarget.src = ASSETS.photos[0].src;
@@ -336,6 +340,10 @@ export function BirthdayGate({ onEnterAdventure }: BirthdayGateProps) {
                 <img
                   src={photo.src}
                   alt={photo.title}
+                  width={128}
+                  height={112}
+                  loading="lazy"
+                  decoding="async"
                   onError={(e) => {
                     if (e.currentTarget.src !== ASSETS.photos[0].src) {
                       e.currentTarget.src = ASSETS.photos[0].src;
@@ -444,6 +452,10 @@ export function BirthdayGate({ onEnterAdventure }: BirthdayGateProps) {
               <img
                 src={photo.src}
                 alt={photo.title}
+                width={140}
+                height={140}
+                loading="lazy"
+                decoding="async"
                 onError={(e) => {
                   if (e.currentTarget.src !== ASSETS.photos[0].src) {
                     e.currentTarget.src = ASSETS.photos[0].src;
