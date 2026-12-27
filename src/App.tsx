@@ -91,6 +91,8 @@ export default function App() {
   const cloudConfiguredRef = useRef(false);
   const cloudHydratedRef = useRef(false);
   const cloudSyncTimerRef = useRef<number | null>(null);
+  const pendingCloudSaveRef = useRef(false);
+  const skipNextCloudSaveRef = useRef(false);
 
   const { volume, crossfadeToAmbient } = useAudio();
 
@@ -106,6 +108,8 @@ export default function App() {
     getBirthdayCountdown(new Date())
   );
   const [workspace, setWorkspace] = useState<WorkspaceBackup>(() => loadWorkspace());
+  const latestWorkspaceRef = useRef(workspace);
+  latestWorkspaceRef.current = workspace;
 
   const [noteInput, setNoteInput] = useState('');
   const [noteMood, setNoteMood] = useState<WorkspaceNote['mood']>('pink');
@@ -167,12 +171,18 @@ export default function App() {
   useEffect(() => {
     saveWorkspace(workspace);
     if (!cloudConfiguredRef.current || !cloudHydratedRef.current) return;
+    if (skipNextCloudSaveRef.current) {
+      skipNextCloudSaveRef.current = false;
+      return;
+    }
 
+    pendingCloudSaveRef.current = true;
     if (cloudSyncTimerRef.current !== null) {
       window.clearTimeout(cloudSyncTimerRef.current);
     }
     cloudSyncTimerRef.current = window.setTimeout(() => {
       cloudSyncTimerRef.current = null;
+      pendingCloudSaveRef.current = false;
       void saveCloudWorkspace(workspace);
     }, 650);
 
@@ -182,6 +192,46 @@ export default function App() {
       }
     };
   }, [workspace]);
+
+  // Flush pending cloud edits on tab hide/close and refresh from Neon when returning to tab
+  useEffect(() => {
+    const flushPendingSave = () => {
+      if (!cloudConfiguredRef.current || !pendingCloudSaveRef.current) return;
+      if (cloudSyncTimerRef.current !== null) {
+        window.clearTimeout(cloudSyncTimerRef.current);
+        cloudSyncTimerRef.current = null;
+      }
+      pendingCloudSaveRef.current = false;
+      void saveCloudWorkspace(latestWorkspaceRef.current, { keepalive: true });
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') {
+        flushPendingSave();
+        return;
+      }
+      if (
+        document.visibilityState === 'visible' &&
+        cloudConfiguredRef.current &&
+        cloudHydratedRef.current &&
+        !pendingCloudSaveRef.current
+      ) {
+        void fetchCloudWorkspace().then((res) => {
+          if (!res || !res.configured || !res.workspace || pendingCloudSaveRef.current) return;
+          skipNextCloudSaveRef.current = true;
+          saveWorkspace(res.workspace);
+          setWorkspace(res.workspace);
+        });
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('pagehide', flushPendingSave);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('pagehide', flushPendingSave);
+    };
+  }, []);
 
   const animateStageSwap = useCallback(
     (nextStage: AppStage, afterSwap?: () => void) => {

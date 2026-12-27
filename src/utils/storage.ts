@@ -158,12 +158,16 @@ export async function fetchCloudWorkspace(): Promise<CloudWorkspaceResponse | nu
   }
 }
 
-export async function saveCloudWorkspace(data: WorkspaceBackup): Promise<boolean> {
+export async function saveCloudWorkspace(
+  data: WorkspaceBackup,
+  options?: { keepalive?: boolean }
+): Promise<boolean> {
   if (typeof window === 'undefined') return false;
   try {
     const res = await fetch('/api/workspace', {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
+      keepalive: Boolean(options?.keepalive),
       body: JSON.stringify({
         ...data,
         exportedAt: new Date().toISOString(),
